@@ -115,6 +115,34 @@ describe('catalog-route model discovery', () => {
 })
 
 describe('draft-provider model discovery', () => {
+  it('uses declared inputs before gateway vision flags and ignores output-only hints', async () => {
+    const server = await listingServer({
+      body: JSON.stringify({
+        data: [
+          { id: 'flag', supports_vision: true },
+          { id: 'nested', capabilities: { vision: true } },
+          { id: 'inputs', input: ['text', 'image', 'image', 'audio'] },
+          { id: 'explicit', input_modalities: ['text'], supports_vision: true },
+          { id: 'disabled', supports_vision: false, capabilities: { vision: true } },
+          { id: 'unknown', input_modalities: ['audio'], input: [], supports_vision: 'true' },
+          { id: 'output', output_modalities: ['image'] },
+        ],
+      }),
+    })
+
+    const models = await discoverModels({ baseURL: server.url, api: 'openai-completions' })
+
+    expect(models).toEqual([
+      { id: 'flag', name: 'flag', inputModalities: ['text', 'image'] },
+      { id: 'nested', name: 'nested', inputModalities: ['text', 'image'] },
+      { id: 'inputs', name: 'inputs', inputModalities: ['text', 'image'] },
+      { id: 'explicit', name: 'explicit', inputModalities: ['text'] },
+      { id: 'disabled', name: 'disabled', inputModalities: ['text'] },
+      { id: 'unknown', name: 'unknown' },
+      { id: 'output', name: 'output' },
+    ])
+  })
+
   it('reads an OpenAI-compatible listing and keeps the capacities it discloses', async () => {
     const server = await listingServer({
       body: JSON.stringify({
@@ -550,10 +578,10 @@ const RECORDED_LISTINGS = [
     file: 'openrouter-2026-09-02.json',
     api: 'openai-completions',
     models: [
-      { id: 'anthropic/claude-fable-5.1', name: 'Anthropic: Claude Fable 5.1', contextWindow: 1_000_000, maxTokens: 128_000 },
+      { id: 'anthropic/claude-fable-5.1', name: 'Anthropic: Claude Fable 5.1', contextWindow: 1_000_000, maxTokens: 128_000, inputModalities: ['text', 'image'] },
       // The router's own aggregate route reports no completion cap.
-      { id: 'openrouter/auto-beta', name: 'Auto Router (Beta)', contextWindow: 2_000_000 },
-      { id: 'deepseek/deepseek-v4-flash', name: 'DeepSeek: DeepSeek V4 Flash 0423', contextWindow: 1_048_576, maxTokens: 384_000 },
+      { id: 'openrouter/auto-beta', name: 'Auto Router (Beta)', contextWindow: 2_000_000, inputModalities: ['text', 'image'] },
+      { id: 'deepseek/deepseek-v4-flash', name: 'DeepSeek: DeepSeek V4 Flash 0423', contextWindow: 1_048_576, maxTokens: 384_000, inputModalities: ['text'] },
     ],
   },
   {

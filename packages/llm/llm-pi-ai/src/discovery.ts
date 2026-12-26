@@ -60,6 +60,11 @@ interface ListingEntry {
   name?: unknown
   display_name?: unknown
   displayName?: unknown
+  input_modalities?: unknown
+  architecture?: { input_modalities?: unknown } | null
+  input?: unknown
+  supports_vision?: unknown
+  capabilities?: { vision?: unknown } | null
   contextWindow?: unknown
   context_window?: unknown
   context_length?: unknown
@@ -70,6 +75,25 @@ interface ListingEntry {
   maxTokens?: unknown
   limit?: ListingLimit | null
   top_provider?: ListingTopProvider | null
+}
+
+/**
+ * Prefer an explicit input list over a gateway's vision flag. Leave the route
+ * default in place when the listing discloses no usable input information.
+ */
+function listedInputs(entry: ListingEntry): LlmDiscoveredModel['inputModalities'] {
+  for (const value of [entry.input_modalities, entry.architecture?.input_modalities, entry.input]) {
+    if (!Array.isArray(value)) continue
+    const inputs = new Set<'text' | 'image'>()
+    for (const item of value as readonly unknown[]) {
+      if (item === 'text' || item === 'image') inputs.add(item)
+    }
+    if (inputs.size > 0) return [...inputs]
+  }
+  for (const vision of [entry.supports_vision, entry.capabilities?.vision]) {
+    if (typeof vision === 'boolean') return vision ? ['text', 'image'] : ['text']
+  }
+  return undefined
 }
 
 /** A positive integer field of a listing entry, or `undefined` when absent or unusable. */
@@ -188,11 +212,13 @@ function readListing(body: unknown): LlmDiscoveredModel[] {
       entry?.limit?.output,
       entry?.top_provider?.max_completion_tokens,
     )
+    const inputModalities = listedInputs(entry ?? {})
     models.push({
       id,
       name,
       ...contextWindow === undefined ? {} : { contextWindow },
       ...maxTokens === undefined ? {} : { maxTokens },
+      ...inputModalities === undefined ? {} : { inputModalities },
     })
   }
   return models
